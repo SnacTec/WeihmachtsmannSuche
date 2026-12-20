@@ -27,3 +27,6 @@ Quellcode liegt in `src/` (three.js). `app.js` wird gebaut mit:
 npm install
 npm run build
 ```
+
+## Versionsnummer
+Die Versionsnummer steht in `package.json` (`"version"`). `npm run build` übernimmt sie automatisch in die App (Startbildschirm unten, geheime Einstellungen) und in den Offline-Speicher (`sw.js`).

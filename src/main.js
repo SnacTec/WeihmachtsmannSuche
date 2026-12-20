@@ -3,6 +3,8 @@ import { RoomEnvironment } from './RoomEnvironment.js';
 import { makeReindeer, makeSleigh, animateReindeer, animateSanta, makeGlowTexture, makeGift, GIFT_COLORS } from './models.js';
 
 const $ = id => document.getElementById(id);
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
+document.querySelectorAll('.app-version').forEach(el => el.textContent = APP_VERSION);
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
