@@ -276,18 +276,25 @@ export function makeSleigh(glowTex) {
   sack.add(mesh(new THREE.TorusGeometry(0.18, 0.025, 6, 20), m.leather, V(0, 0.56, 0.02), null, [Math.PI / 2, 0, 0]));
   const gifts = [[0x1f6fd1, 0xf5d04a, -0.12, 0.72, 0, 0.2, 0.3], [0x23a35b, 0xd8282a, 0.12, 0.7, -0.05, 0.18, -0.4], [0xd8366e, 0xffffff, 0.0, 0.82, 0.06, 0.16, 0.8], [0xf3e8d0, 0xc4161c, -0.28, 0.58, 0.12, 0.18, -0.2]];
   for (const [c1, c2, x, y, z, s0, ry] of gifts) {
-    const box = new THREE.Group(); box.position.set(x, y, z); box.rotation.set(0.2, ry, 0.15); sack.add(box);
-    box.add(mesh(new THREE.BoxGeometry(s0, s0, s0), new THREE.MeshStandardMaterial({ color: c1, roughness: 0.45 })));
-    const rib = new THREE.MeshStandardMaterial({ color: c2, roughness: 0.3, metalness: 0.3 });
-    box.add(mesh(new THREE.BoxGeometry(s0 * 1.02, s0 * 1.02, s0 * 0.18), rib));
-    box.add(mesh(new THREE.BoxGeometry(s0 * 0.18, s0 * 1.02, s0 * 1.02), rib));
-    box.add(ellipsoid(rib, V(-0.03, s0 * 0.55, 0), 0.05, 0.03, 0.025, [0, 0, 0.5], true));
-    box.add(ellipsoid(rib, V(0.03, s0 * 0.55, 0), 0.05, 0.03, 0.025, [0, 0, -0.5], true));
+    const box = makeGift(c1, c2, s0); box.position.set(x, y, z); box.rotation.set(0.2, ry, 0.15); sack.add(box);
   }
 
   const santa = makeSanta(); santa.position.set(0, 0.4, -0.45); g.add(santa);
   g.userData = { santa, lanternLight: ll };
   return g;
+}
+
+// ---------- Geschenk ----------
+export const GIFT_COLORS = [[0x1f6fd1, 0xf5d04a], [0x23a35b, 0xd8282a], [0xd8366e, 0xffffff], [0xf3e8d0, 0xc4161c], [0x7b3fc4, 0xf5d04a], [0xe8a21c, 0x1f6fd1]];
+export function makeGift(c1, c2, s0) {
+  const box = new THREE.Group();
+  box.add(mesh(new THREE.BoxGeometry(s0, s0, s0), new THREE.MeshStandardMaterial({ color: c1, roughness: 0.45 })));
+  const rib = new THREE.MeshStandardMaterial({ color: c2, roughness: 0.3, metalness: 0.3 });
+  box.add(mesh(new THREE.BoxGeometry(s0 * 1.02, s0 * 1.02, s0 * 0.18), rib));
+  box.add(mesh(new THREE.BoxGeometry(s0 * 0.18, s0 * 1.02, s0 * 1.02), rib));
+  box.add(ellipsoid(rib, V(-s0 * 0.15, s0 * 0.55, 0), s0 * 0.25, s0 * 0.15, s0 * 0.12, [0, 0, 0.5], true));
+  box.add(ellipsoid(rib, V(s0 * 0.15, s0 * 0.55, 0), s0 * 0.25, s0 * 0.15, s0 * 0.12, [0, 0, -0.5], true));
+  return box;
 }
 
 // ---------- Weihnachtsmann (sitzend) ----------

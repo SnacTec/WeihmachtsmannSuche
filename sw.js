@@ -1,5 +1,5 @@
 // Offline-Unterstützung: erst Netzwerk, sonst gespeicherte Version.
-const CACHE = 'wmd-v2';
+const CACHE = 'wmd-v3';
 const FILES = ['./', './index.html', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {

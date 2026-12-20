@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from './RoomEnvironment.js';
-import { makeReindeer, makeSleigh, animateReindeer, animateSanta, makeGlowTexture } from './models.js';
+import { makeReindeer, makeSleigh, animateReindeer, animateSanta, makeGlowTexture, makeGift, GIFT_COLORS } from './models.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- Einstellungen ----------
-const defaults = { delay: 7, size: 1.3, flight: 45, fov: 65, sound: true, voice: true };
+const defaults = { delay: 7, size: 1.3, flight: 55, fov: 65, sound: true, voice: true };
 const cfg = Object.assign({}, defaults);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('wmd-cfg2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('wmd-cfg2', JSON.stringify(cfg)); } catch (e) {} };
@@ -252,6 +252,7 @@ function say(text) {
 
 // ---------- Flugbahn ----------
 let path = null; // { curve, L, sTab, tTab, Tsim }
+const pathMarks = {};
 function buildPath() {
   const dir = cameraDir();
   let az = Math.atan2(dir.x, -dir.z), el = Math.asin(clamp(dir.y, -1, 1));
@@ -261,13 +262,19 @@ function buildPath() {
   const r = new THREE.Vector3().crossVectors(f, up);
   const C = a.clone().multiplyScalar(40);
   const L = (x, y, z) => C.clone().addScaledVector(r, x * 0.75).addScaledVector(f, y * 0.7).addScaledVector(up, z * 0.8);
+  const A = (x, z, d) => a.clone().multiplyScalar(d).addScaledVector(r, x).addScaledVector(up, z);
   const far = (dAz, dEl, d) => new THREE.Vector3(Math.sin(az + dAz) * Math.cos(el + dEl), Math.sin(el + dEl), -Math.cos(az + dAz) * Math.cos(el + dEl)).multiplyScalar(d);
   const pts = [
     far(0, 2 * DEG, 650), far(-1 * DEG, 1 * DEG, 330),
     L(-6, 30, 6), L(-26, 10, 2), L(-22, -12, -4), L(8, -16, -5), L(36, -6, 0), L(38, 24, 6), L(8, 40, 9),
-    L(-30, 30, 5), L(-42, 2, 0), L(-24, -14, -4), L(14, -16, -4), L(42, 0, 4), L(60, 50, 22),
-    far(40 * DEG, 18 * DEG, 400), far(50 * DEG, 22 * DEG, 900), far(55 * DEG, 24 * DEG, 1400)
+    L(-30, 30, 5), L(-42, 2, 0), L(-24, -14, -4), L(14, -16, -4), L(42, 0, 4),
+    // Finale: weit hinaus, dann frontal auf den Betrachter zu …
+    L(44, 50, 8), L(10, 85, 10), A(0, 0, 60), A(0, 0, 32), A(0, 0, 19),
+    // … kurz davor in einer steigenden Kurve hochziehen, abdrehen und nach oben im Himmel verschwinden
+    A(1, 2.5, 15), A(4, 6, 15), A(6, 10, 19), far(13 * DEG, 10 * DEG, 45), far(15 * DEG, 12 * DEG, 110),
+    far(16 * DEG, 13 * DEG, 300), far(16 * DEG, 14 * DEG, 800), far(16 * DEG, 14 * DEG, 1400)
   ];
+  pathMarks.final = pts.length; // nur informativ
   for (const p of pts) p.y = Math.max(p.y, 4);
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   curve.arcLengthDivisions = 6000;
@@ -357,7 +364,8 @@ function updateScan(now) {
 function startFlight(now) {
   state = 'flying'; flyStart = now; prog.classList.add('hidden');
   buildPath(); prevS = 0; saidHo = false; saidBye = false;
-  team.visible = true; team.scale.setScalar(1);
+  team.visible = true; team.scale.setScalar(1); team.userData.vanished = false; team.children.forEach(c => c.visible = true);
+  giftsDropped = 0; lastGift = now; prevSleigh.set(0, 0, 0);
   statusEl.textContent = '🎅 WEIHNACHTSMANN GEORTET! 🎅'; statusEl.classList.add('found'); subEl.textContent = '';
   chime();
   if (navigator.vibrate) navigator.vibrate([120, 60, 120, 60, 300]);
@@ -379,6 +387,8 @@ function placeTeam(t, dt, snap) {
   const sc = cfg.size;
   poseAt(s, speed, _p, _q);
   sleigh.position.copy(_p); sleigh.scale.setScalar(sc);
+  if (dt > 0 && prevSleigh.lengthSq() > 0) sleighVel.subVectors(_p, prevSleigh).divideScalar(dt);
+  prevSleigh.copy(_p);
   if (snap) sleighQ.copy(_q); else sleighQ.slerp(_q, Math.min(1, dt * 6));
   sleigh.quaternion.copy(sleighQ);
   for (const d of deer) {
@@ -427,8 +437,53 @@ function updateFlight(now, dt) {
     for (let i = 0; i < n; i++) setTimeout(() => bell(vol), i * 70);
     nextJingle = now + 200 + Math.random() * 250;
   }
-  if (!saidHo && dist < 55) { saidHo = true; say('Ho ho ho! Frohe Weihnachten!'); }
-  if (!saidBye && t > cfg.flight * 0.8) { saidBye = true; say('Ho ho ho!'); }
+  if (!saidHo && dist < 55) { saidHo = true; say('Ho ho ho!'); }
+  if (!saidBye && t > cfg.flight * 0.6 && dist < 24) { saidBye = true; say('Ho ho ho! Frohe Weihnachten!'); }
+  // Geschenke abwerfen (beim nahen Vorbeiflug, nicht im Finale)
+  if (t > 6 && t < cfg.flight * 0.68 && dist < 48 && now - lastGift > 4500 && giftsDropped < 5) dropGift(now, dt);
+  // Am Ende: als Stern verglühen
+  const endFade = clamp((cfg.flight - t) / 2.5, 0, 1);
+  farGlowGold.material.opacity *= endFade; farGlowRed.material.opacity *= endFade;
+  if (t > cfg.flight - 2.5 && !team.userData.vanished) {
+    team.userData.vanished = true;
+    emit(sleigh.position.clone(), 120, 4, 10);
+    [2093, 2637, 3136, 4186].forEach((f, i) => setTimeout(() => beep(f, 0.6, 0.05, 'sine'), i * 90));
+  }
+  if (t > cfg.flight - 1.2) team.children.forEach(c => { if (c !== farGlowGold && c !== farGlowRed) c.visible = false; });
+}
+
+// ---------- Fallende Geschenke ----------
+const gifts = [];
+let giftsDropped = 0, lastGift = 0;
+const prevSleigh = new THREE.Vector3(), sleighVel = new THREE.Vector3();
+function dropGift(now) {
+  lastGift = now; giftsDropped++;
+  const [c1, c2] = GIFT_COLORS[(Math.random() * GIFT_COLORS.length) | 0];
+  const g = makeGift(c1, c2, 0.85 * cfg.size);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc860, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
+  glow.scale.setScalar(2.6 * cfg.size); g.add(glow);
+  sleigh.localToWorld(g.position.set(0, 0.9, -1.0));
+  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(sleigh.quaternion);
+  const v = sleighVel.clone().multiplyScalar(0.55).addScaledVector(side, (Math.random() - 0.5) * 3).add(new THREE.Vector3(0, 2.5, 0));
+  g.userData = { v, spin: new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 3 - 1.5, Math.random() * 3 - 1.5), age: 0 };
+  scene.add(g); gifts.push(g);
+  [1568, 1318, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.35, 0.05, 'sine'), i * 120));
+  if (!statusEl.classList.contains('found')) {
+    statusEl.textContent = '🎁 Er hat ein Geschenk fallen lassen!'; statusEl.style.color = '#ffd76a';
+    setTimeout(() => { if (statusEl.textContent.startsWith('🎁')) statusEl.textContent = ''; }, 2500);
+  }
+}
+function updateGifts(dt) {
+  for (let i = gifts.length - 1; i >= 0; i--) {
+    const g = gifts[i], d = g.userData;
+    d.age += dt;
+    d.v.y -= 6 * dt;                    // etwas langsamer als echte Schwerkraft – sieht magischer aus
+    d.v.multiplyScalar(1 - 0.35 * dt);  // Luftwiderstand
+    g.position.addScaledVector(d.v, dt);
+    g.rotation.x += d.spin.x * dt; g.rotation.y += d.spin.y * dt; g.rotation.z += d.spin.z * dt;
+    if (Math.random() < dt * 25) emit(g.position, 1, 0.3, 0.3);
+    if (d.age > 9 || g.position.y < -25) { scene.remove(g); gifts.splice(i, 1); }
+  }
 }
 
 // ---------- 2D-Anzeigen (Fadenkreuz, Radar, Pfeil) ----------
@@ -496,6 +551,7 @@ function frame(now) {
   updateCamera(dt);
   if (state === 'scanning') updateScan(now);
   else if (state === 'flying') updateFlight(now, dt);
+  updateGifts(dt);
   updateParticles(dt);
   renderer.render(scene, camera);
 
@@ -525,5 +581,8 @@ if (/[?&]test\b/.test(location.search)) {
     look(yawDeg, pitchDeg) { yaw = yawDeg * DEG; pitch = pitchDeg * DEG; },
     lookAtSanta() { const v = sleigh.position.clone().lerp(rudolph.position, 0.4).normalize(); yaw = Math.atan2(v.x, -v.z); pitch = Math.asin(v.y); },
     get state() { return state; },
+    info() { const c = sleigh.position; return [Math.round(c.length()), Math.round(Math.atan2(c.x, -c.z) / DEG), Math.round(Math.asin(c.y / c.length()) / DEG)]; },
+    gift() { const g = gifts[gifts.length - 1]; if (!g) return null; const v = g.position.clone().normalize(); yaw = Math.atan2(v.x, -v.z); pitch = Math.asin(v.y) - 0.05; return g.userData.age; },
+    yawNow() { return yaw / DEG; }, pitchNow() { return pitch / DEG; },
   };
 }
